@@ -1,0 +1,736 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Thought Encoder</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@300;400;500&display=swap');
+
+  :root {
+    --ink: #1a1612;
+    --paper: #f5f0e8;
+    --amber: #c8832a;
+    --rust: #a0412d;
+    --sage: #4a6741;
+    --mist: #e8e2d6;
+    --shadow: rgba(26,22,18,0.12);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: 'DM Mono', monospace;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 40px 20px 80px;
+    background-image:
+      radial-gradient(ellipse at 20% 10%, rgba(200,131,42,0.08) 0%, transparent 50%),
+      radial-gradient(ellipse at 80% 90%, rgba(160,65,45,0.06) 0%, transparent 50%);
+  }
+
+  header {
+    text-align: center;
+    margin-bottom: 40px;
+    animation: fadeDown 0.8s ease both;
+  }
+  header h1 {
+    font-family: 'DM Serif Display', serif;
+    font-size: clamp(2rem, 5vw, 3.2rem);
+    letter-spacing: -0.02em;
+    line-height: 1;
+  }
+  header h1 em { font-style: italic; color: var(--amber); }
+  header p {
+    margin-top: 10px;
+    font-size: 0.75rem;
+    font-weight: 300;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: #7a6e60;
+  }
+
+  /* Tab nav */
+  .tabs {
+    display: flex;
+    gap: 0;
+    border: 1.5px solid var(--mist);
+    border-radius: 4px;
+    overflow: hidden;
+    margin-bottom: 8px;
+    animation: fadeUp 0.5s ease 0.05s both;
+  }
+  .tab-btn {
+    flex: 1;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.7rem;
+    font-weight: 500;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    padding: 10px 16px;
+    border: none;
+    background: white;
+    color: #7a6e60;
+    cursor: pointer;
+    transition: all 0.2s;
+    border-right: 1px solid var(--mist);
+  }
+  .tab-btn:last-child { border-right: none; }
+  .tab-btn.active { background: var(--ink); color: var(--paper); }
+  .tab-btn:not(.active):hover { background: var(--mist); }
+
+  .tab-panel { display: none; }
+  .tab-panel.active { display: flex; flex-direction: column; gap: 20px; }
+
+  .container {
+    width: 100%;
+    max-width: 680px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  /* Record panel */
+  .record-panel {
+    background: white;
+    border-radius: 4px;
+    border: 1px solid var(--mist);
+    box-shadow: 0 2px 20px var(--shadow);
+    padding: 28px 32px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 18px;
+    animation: fadeUp 0.6s ease 0.1s both;
+  }
+
+  .mic-ring {
+    position: relative;
+    width: 90px; height: 90px;
+  }
+  .mic-ring::before {
+    content: '';
+    position: absolute;
+    inset: -8px;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    transition: border-color 0.3s;
+  }
+  .mic-ring.recording::before {
+    border-color: var(--rust);
+    animation: pulse-ring 1.2s ease-in-out infinite;
+  }
+  #micBtn {
+    width: 90px; height: 90px;
+    border-radius: 50%;
+    border: none;
+    background: var(--ink);
+    color: var(--paper);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.25s, transform 0.15s;
+    position: relative; z-index: 1;
+  }
+  #micBtn:hover { background: #2d2820; transform: scale(1.04); }
+  #micBtn.recording { background: var(--rust); }
+  #micBtn svg { width: 32px; height: 32px; }
+
+  #statusText {
+    font-size: 0.78rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #7a6e60;
+    transition: color 0.3s;
+    min-height: 1.2em;
+  }
+  #statusText.active { color: var(--rust); }
+  #statusText.done { color: var(--sage); }
+
+  /* Section label */
+  .section-label {
+    font-size: 0.68rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: #9a8e80;
+    margin-bottom: 6px;
+  }
+
+  /* Transcript box */
+  .transcript-box {
+    background: white;
+    border: 1px solid var(--mist);
+    border-radius: 4px;
+    padding: 22px 24px;
+    box-shadow: 0 1px 8px var(--shadow);
+    animation: fadeUp 0.6s ease 0.2s both;
+  }
+  #transcriptDisplay {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.88rem;
+    font-weight: 300;
+    line-height: 1.8;
+    color: var(--ink);
+    min-height: 70px;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  #transcriptDisplay.placeholder { color: #b0a898; font-style: italic; }
+
+  .transcript-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 14px;
+    flex-wrap: wrap;
+  }
+
+  /* Buttons */
+  .btn {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.72rem;
+    font-weight: 500;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    padding: 9px 20px;
+    border-radius: 2px;
+    border: 1.5px solid currentColor;
+    cursor: pointer;
+    transition: all 0.2s;
+    background: transparent;
+  }
+  .btn-primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+  .btn-primary:hover { background: var(--amber); border-color: var(--amber); color: white; }
+  .btn-primary:disabled { opacity: 0.35; cursor: not-allowed; }
+  .btn-ghost { color: #7a6e60; border-color: var(--mist); }
+  .btn-ghost:hover { border-color: var(--ink); color: var(--ink); }
+  .btn-ghost:disabled { opacity: 0.35; cursor: not-allowed; }
+
+  /* Summary panel */
+  .summary-panel {
+    background: var(--ink);
+    color: var(--paper);
+    border-radius: 4px;
+    padding: 24px 28px;
+    box-shadow: 0 4px 30px rgba(26,22,18,0.25);
+    display: none;
+    animation: fadeUp 0.5s ease both;
+  }
+  .summary-panel.visible { display: block; }
+  .summary-panel .section-label { color: var(--amber); margin-bottom: 14px; }
+  #summaryOutput {
+    font-family: 'DM Serif Display', serif;
+    font-size: 1.05rem;
+    line-height: 1.75;
+    color: #ede8de;
+    white-space: pre-wrap;
+  }
+  .summary-footer {
+    margin-top: 18px;
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .summary-footer .btn {
+    font-size: 0.68rem;
+    padding: 7px 16px;
+    color: #ede8de;
+    border-color: rgba(237,232,222,0.25);
+  }
+  .summary-footer .btn:hover { border-color: var(--amber); color: var(--amber); }
+  .summary-footer .btn.save-success { color: var(--sage) !important; border-color: var(--sage) !important; }
+
+  /* Error */
+  .error-msg {
+    background: #fdf0ee;
+    border-left: 3px solid var(--rust);
+    padding: 12px 16px;
+    font-size: 0.8rem;
+    color: var(--rust);
+    border-radius: 0 2px 2px 0;
+    display: none;
+  }
+  .error-msg.visible { display: block; }
+
+  /* Loading dots */
+  .loading { display: flex; gap: 6px; align-items: center; padding: 8px 0; }
+  .loading span {
+    width: 7px; height: 7px;
+    background: var(--amber);
+    border-radius: 50%;
+    animation: bounce 1s ease-in-out infinite;
+  }
+  .loading span:nth-child(2) { animation-delay: 0.15s; }
+  .loading span:nth-child(3) { animation-delay: 0.3s; }
+
+  /* ---- Archive ---- */
+  .archive-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .archive-count {
+    font-size: 0.7rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #9a8e80;
+  }
+
+  .thought-card {
+    background: white;
+    border: 1px solid var(--mist);
+    border-radius: 4px;
+    padding: 20px 22px;
+    box-shadow: 0 1px 6px var(--shadow);
+    animation: fadeUp 0.4s ease both;
+    position: relative;
+  }
+  .thought-card-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 10px;
+    gap: 12px;
+  }
+  .thought-card-date {
+    font-size: 0.65rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #9a8e80;
+    white-space: nowrap;
+  }
+  .thought-card-delete {
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: #c0b0a0;
+    font-size: 1rem;
+    line-height: 1;
+    padding: 0 2px;
+    transition: color 0.2s;
+    flex-shrink: 0;
+  }
+  .thought-card-delete:hover { color: var(--rust); }
+  .thought-card-summary {
+    font-family: 'DM Serif Display', serif;
+    font-size: 0.95rem;
+    line-height: 1.65;
+    color: var(--ink);
+    white-space: pre-wrap;
+  }
+  .thought-card-transcript {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--mist);
+    font-size: 0.78rem;
+    font-weight: 300;
+    color: #7a6e60;
+    line-height: 1.6;
+    display: none;
+    white-space: pre-wrap;
+  }
+  .thought-card-transcript.open { display: block; }
+  .toggle-transcript {
+    margin-top: 12px;
+    font-size: 0.65rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #9a8e80;
+    cursor: pointer;
+    background: none;
+    border: none;
+    font-family: 'DM Mono', monospace;
+    padding: 0;
+    transition: color 0.2s;
+  }
+  .toggle-transcript:hover { color: var(--amber); }
+
+  .empty-archive {
+    text-align: center;
+    padding: 48px 20px;
+    color: #b0a898;
+    font-size: 0.85rem;
+    font-style: italic;
+    border: 1px dashed var(--mist);
+    border-radius: 4px;
+  }
+
+  /* Keyframes */
+  @keyframes fadeDown {
+    from { opacity: 0; transform: translateY(-18px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(14px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes pulse-ring {
+    0%,100% { transform: scale(1); opacity: 0.6; }
+    50%      { transform: scale(1.12); opacity: 1; }
+  }
+  @keyframes bounce {
+    0%,100% { transform: translateY(0); }
+    50%      { transform: translateY(-6px); }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Thought <em>Encoder</em></h1>
+  <p>Μίλα ελεύθερα — πάρε σαφήνεια</p>
+</header>
+
+<div class="container">
+
+  <!-- Tabs -->
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('record')">🎙 Εγγραφή</button>
+    <button class="tab-btn" onclick="switchTab('archive')" id="archiveTabBtn">📁 Αρχείο</button>
+  </div>
+
+  <!-- RECORD TAB -->
+  <div class="tab-panel active" id="tab-record">
+
+    <!-- Record -->
+    <div class="record-panel">
+      <div class="mic-ring" id="micRing">
+        <button id="micBtn" title="Εγγραφή">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="9" y="2" width="6" height="12" rx="3"/>
+            <path d="M5 10a7 7 0 0 0 14 0"/>
+            <line x1="12" y1="19" x2="12" y2="22"/>
+            <line x1="8" y1="22" x2="16" y2="22"/>
+          </svg>
+        </button>
+      </div>
+      <div id="statusText">Πάτα για εγγραφή</div>
+    </div>
+
+    <!-- Transcript -->
+    <div class="transcript-box">
+      <div class="section-label">Μεταγραφή</div>
+      <div id="transcriptDisplay" class="placeholder">Τα λόγια σου θα εμφανιστούν εδώ καθώς μιλάς…</div>
+      <div class="transcript-actions">
+        <button class="btn btn-primary" id="summarizeBtn" disabled>Σύνοψη</button>
+        <button class="btn btn-ghost" id="clearBtn" disabled>Καθαρισμός</button>
+      </div>
+    </div>
+
+    <!-- Error -->
+    <div class="error-msg" id="errorMsg"></div>
+
+    <!-- Summary -->
+    <div class="summary-panel" id="summaryPanel">
+      <div class="section-label">Σύνοψη</div>
+      <div id="summaryOutput"></div>
+      <div class="summary-footer">
+        <button class="btn" id="saveBtn">💾 Αποθήκευση</button>
+        <button class="btn" id="copyBtn">Αντιγραφή</button>
+        <button class="btn" id="newBtn">Νέα σκέψη</button>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ARCHIVE TAB -->
+  <div class="tab-panel" id="tab-archive">
+    <div class="archive-header">
+      <div class="section-label" style="margin-bottom:0">Αποθηκευμένες σκέψεις</div>
+      <div class="archive-count" id="archiveCount"></div>
+    </div>
+    <div id="archiveList"></div>
+  </div>
+
+</div>
+
+<script>
+// ========= STORAGE (uses window.storage persistent API) =========
+const STORAGE_KEY = 'thoughts-archive';
+
+async function loadThoughts() {
+  try {
+    const result = await window.storage.get(STORAGE_KEY);
+    return result ? JSON.parse(result.value) : [];
+  } catch {
+    return [];
+  }
+}
+
+async function saveThoughts(thoughts) {
+  try {
+    await window.storage.set(STORAGE_KEY, JSON.stringify(thoughts));
+  } catch (e) {
+    console.error('Storage error:', e);
+  }
+}
+
+// ========= STATE =========
+let recognition = null;
+let isRecording = false;
+let fullTranscript = '';
+let interimBuffer = '';
+let currentSummary = '';
+
+// ========= DOM =========
+const micBtn = document.getElementById('micBtn');
+const micRing = document.getElementById('micRing');
+const statusText = document.getElementById('statusText');
+const transcriptDisplay = document.getElementById('transcriptDisplay');
+const summarizeBtn = document.getElementById('summarizeBtn');
+const clearBtn = document.getElementById('clearBtn');
+const summaryPanel = document.getElementById('summaryPanel');
+const summaryOutput = document.getElementById('summaryOutput');
+const errorMsg = document.getElementById('errorMsg');
+const saveBtn = document.getElementById('saveBtn');
+const copyBtn = document.getElementById('copyBtn');
+const newBtn = document.getElementById('newBtn');
+const archiveList = document.getElementById('archiveList');
+const archiveCount = document.getElementById('archiveCount');
+
+// ========= TABS =========
+function switchTab(name) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  event.currentTarget.classList.add('active');
+  if (name === 'archive') renderArchive();
+}
+
+// ========= SPEECH RECOGNITION =========
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+if (!SpeechRecognition) {
+  showError('Η αναγνώριση φωνής δεν υποστηρίζεται σε αυτό το πρόγραμμα περιήγησης. Δοκίμασε Chrome ή Edge.');
+  micBtn.disabled = true;
+} else {
+  recognition = new SpeechRecognition();
+  recognition.continuous = true;
+  recognition.interimResults = true;
+  recognition.lang = 'el-GR';
+
+  recognition.onstart = () => {
+    isRecording = true;
+    micBtn.classList.add('recording');
+    micRing.classList.add('recording');
+    statusText.textContent = 'Ακούω…';
+    statusText.className = 'active';
+  };
+
+  recognition.onend = () => {
+    if (isRecording) recognition.start();
+  };
+
+  recognition.onerror = (e) => {
+    if (e.error === 'not-allowed') {
+      showError('Η πρόσβαση στο μικρόφωνο απορρίφθηκε. Επίτρεψέ την στις ρυθμίσεις του browser.');
+      stopRecording();
+    } else if (e.error !== 'no-speech') {
+      showError('Σφάλμα αναγνώρισης: ' + e.error);
+    }
+  };
+
+  recognition.onresult = (event) => {
+    let interim = '';
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+      const t = event.results[i][0].transcript;
+      if (event.results[i].isFinal) fullTranscript += t + ' ';
+      else interim += t;
+    }
+    interimBuffer = interim;
+    updateTranscriptDisplay();
+    updateButtons();
+  };
+}
+
+function updateTranscriptDisplay() {
+  const combined = (fullTranscript + interimBuffer).trim();
+  if (combined) {
+    transcriptDisplay.textContent = combined;
+    transcriptDisplay.classList.remove('placeholder');
+  } else {
+    transcriptDisplay.textContent = 'Τα λόγια σου θα εμφανιστούν εδώ καθώς μιλάς…';
+    transcriptDisplay.classList.add('placeholder');
+  }
+}
+
+function updateButtons() {
+  const hasText = fullTranscript.trim().length > 0;
+  summarizeBtn.disabled = !hasText;
+  clearBtn.disabled = !hasText && !isRecording;
+}
+
+function stopRecording() {
+  isRecording = false;
+  if (recognition) recognition.stop();
+  micBtn.classList.remove('recording');
+  micRing.classList.remove('recording');
+  statusText.textContent = fullTranscript.trim() ? 'Έτοιμο — κάνε σύνοψη' : 'Πάτα για εγγραφή';
+  statusText.className = fullTranscript.trim() ? 'done' : '';
+}
+
+micBtn.addEventListener('click', () => {
+  if (!recognition) return;
+  if (isRecording) stopRecording();
+  else { hideError(); recognition.start(); }
+});
+
+clearBtn.addEventListener('click', () => {
+  fullTranscript = ''; interimBuffer = ''; currentSummary = '';
+  updateTranscriptDisplay(); updateButtons();
+  summaryPanel.classList.remove('visible');
+  statusText.textContent = 'Πάτα για εγγραφή';
+  statusText.className = '';
+});
+
+// ========= SUMMARIZE =========
+summarizeBtn.addEventListener('click', async () => {
+  const text = fullTranscript.trim();
+  if (!text) return;
+
+  summarizeBtn.disabled = true;
+  summarizeBtn.textContent = 'Επεξεργασία…';
+  summaryPanel.classList.remove('visible');
+  hideError();
+
+  summaryPanel.classList.add('visible');
+  summaryOutput.innerHTML = '<div class="loading"><span></span><span></span><span></span></div>';
+  saveBtn.textContent = '💾 Αποθήκευση';
+  saveBtn.classList.remove('save-success');
+
+  try {
+    const response = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 1000,
+        system: `Είσαι ένας βοηθός που οργανώνει και συνοψίζει προφορικές σκέψεις στα ελληνικά.
+Ο χρήστης θα σου δώσει ένα ακατέργαστο transcript από φωνή — πιθανώς ασύνδετο, επαναληπτικό ή σαν ροή συνείδησης.
+Δουλειά σου: εξήγαγε τις βασικές ιδέες, δόμησέ τες καθαρά και γράψε μια σύντομη, ευανάγνωστη σύνοψη στα ελληνικά.
+Μορφή: χρησιμοποίησε σύντομες παραγράφους ή σύντομη λίστα αν υπάρχουν πολλά διακριτά σημεία.
+Τόνος: σαφής, έξυπνος, πιστός στο νόημα του ομιλητή. ΜΗΝ προσθέτεις γνώμες ή επιπλέον περιεχόμενο.`,
+        messages: [{ role: 'user', content: `Αυτό είναι το transcript της φωνής μου:\n\n"${text}"\n\nΠαρακαλώ σύνοψε τις σκέψεις μου καθαρά στα ελληνικά.` }]
+      })
+    });
+
+    const data = await response.json();
+    if (data.error) throw new Error(data.error.message);
+
+    currentSummary = data.content?.find(b => b.type === 'text')?.text || '';
+    summaryOutput.textContent = currentSummary;
+
+  } catch (err) {
+    summaryPanel.classList.remove('visible');
+    showError('Δεν ήταν δυνατή η δημιουργία σύνοψης: ' + err.message);
+  } finally {
+    summarizeBtn.disabled = false;
+    summarizeBtn.textContent = 'Σύνοψη';
+  }
+});
+
+// ========= SAVE =========
+saveBtn.addEventListener('click', async () => {
+  if (!currentSummary) return;
+  const thoughts = await loadThoughts();
+  thoughts.unshift({
+    id: Date.now(),
+    date: new Date().toISOString(),
+    summary: currentSummary,
+    transcript: fullTranscript.trim()
+  });
+  await saveThoughts(thoughts);
+  saveBtn.textContent = '✓ Αποθηκεύτηκε';
+  saveBtn.classList.add('save-success');
+  // update archive tab badge
+  updateArchiveBadge(thoughts.length);
+});
+
+function updateArchiveBadge(count) {
+  const btn = document.getElementById('archiveTabBtn');
+  btn.textContent = `📁 Αρχείο${count > 0 ? ' (' + count + ')' : ''}`;
+}
+
+// ========= COPY =========
+copyBtn.addEventListener('click', () => {
+  navigator.clipboard.writeText(currentSummary).then(() => {
+    copyBtn.textContent = 'Αντιγράφηκε!';
+    setTimeout(() => copyBtn.textContent = 'Αντιγραφή', 2000);
+  });
+});
+
+// ========= NEW =========
+newBtn.addEventListener('click', () => {
+  fullTranscript = ''; interimBuffer = ''; currentSummary = '';
+  updateTranscriptDisplay(); updateButtons();
+  summaryPanel.classList.remove('visible');
+  statusText.textContent = 'Πάτα για εγγραφή';
+  statusText.className = '';
+  hideError();
+});
+
+// ========= ARCHIVE RENDER =========
+async function renderArchive() {
+  const thoughts = await loadThoughts();
+  updateArchiveBadge(thoughts.length);
+  archiveCount.textContent = thoughts.length ? `${thoughts.length} σκέψεις` : '';
+
+  if (!thoughts.length) {
+    archiveList.innerHTML = '<div class="empty-archive">Δεν έχεις αποθηκεύσει σκέψεις ακόμα.<br>Κάνε εγγραφή, σύνοψη και πάτα «Αποθήκευση».</div>';
+    return;
+  }
+
+  archiveList.innerHTML = thoughts.map((t, idx) => {
+    const d = new Date(t.date);
+    const dateStr = d.toLocaleDateString('el-GR', { day:'2-digit', month:'short', year:'numeric' })
+      + ' ' + d.toLocaleTimeString('el-GR', { hour:'2-digit', minute:'2-digit' });
+    return `
+    <div class="thought-card" id="card-${t.id}" style="animation-delay:${idx * 0.05}s">
+      <div class="thought-card-meta">
+        <div class="thought-card-date">${dateStr}</div>
+        <button class="thought-card-delete" onclick="deleteThought(${t.id})" title="Διαγραφή">✕</button>
+      </div>
+      <div class="thought-card-summary">${escapeHtml(t.summary)}</div>
+      ${t.transcript ? `
+        <button class="toggle-transcript" onclick="toggleTranscript(this)">▸ Εμφάνιση μεταγραφής</button>
+        <div class="thought-card-transcript">${escapeHtml(t.transcript)}</div>
+      ` : ''}
+    </div>`;
+  }).join('');
+}
+
+function toggleTranscript(btn) {
+  const tr = btn.nextElementSibling;
+  const open = tr.classList.toggle('open');
+  btn.textContent = open ? '▾ Απόκρυψη μεταγραφής' : '▸ Εμφάνιση μεταγραφής';
+}
+
+async function deleteThought(id) {
+  let thoughts = await loadThoughts();
+  thoughts = thoughts.filter(t => t.id !== id);
+  await saveThoughts(thoughts);
+  renderArchive();
+}
+
+function escapeHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ========= HELPERS =========
+function showError(msg) { errorMsg.textContent = msg; errorMsg.classList.add('visible'); }
+function hideError() { errorMsg.classList.remove('visible'); }
+
+// ========= INIT =========
+(async () => {
+  const thoughts = await loadThoughts();
+  updateArchiveBadge(thoughts.length);
+})();
+</script>
+</body>
+</html>
